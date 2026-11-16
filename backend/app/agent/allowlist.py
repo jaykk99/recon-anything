@@ -64,7 +64,9 @@ def _extra_allowlist() -> set[str]:
 
 
 def add_allowlist_host(host: str) -> None:
-    host = host.lower().strip()
+    host = _host_of(host)
+    if not host:
+        raise ValueError("a host is required")
     if host in NEVER_TARGETS:
         raise ValueError("that host can never be a target")
     path = ALLOWLIST_PATH
