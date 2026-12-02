@@ -157,6 +157,9 @@ CONTRACT_BOOST = {
     # deep_audit33 (5)
     "cap_counter_never_incremented", "lp_mint_unrounded_shares_rounded_collection",
     "pool_flashloan_lends_pricing_balance", "proof_verification_no_context_binding", "reward_weight_ignores_account_param",
+    # deep_audit35 (5)
+    "bridge_group_key_rotation_no_proof_of_possession", "oracle_fulfill_pays_caller_not_requester",
+    "oracle_fulfill_replayable_no_state_clear", "reflection_burn_unit_mismatch", "withdraw_credits_claimed_bucket_burns_shares",
     # deep_lowlevel (12)
     "circom_r1cs_underconstrained_wire_checker", "diamond_erc2535_facet_selector_tree", "eof_container_code_section_verifier", "erc4337_entrypoint_paymaster_simulator",
     "erc7579_modular_account_hook_inspector", "evm_cfg_basic_block_reconstructor", "gnosis_safe_fallback_handler_mutator_check", "halo2_lookup_table_range_profiler",
