@@ -33,11 +33,20 @@ def _scripted(monkeypatch, replies):
     """Fake brain that returns the scripted replies and records prompts."""
     prompts: list[str] = []
 
-    def generate(prompt: str):
+    def _next(prompt: str):
         prompts.append(prompt)
-        return replies[min(len(prompts) - 1, len(replies) - 1)], "test"
+        return replies[min(len(prompts) - 1, len(replies) - 1)]
+
+    def generate(prompt: str):
+        return _next(prompt), "test"
+
+    def generate_ex(prompt: str, deadline_s=None):
+        return service.brain.provider.Result(
+            _next(prompt), "test",
+            [{"provider": "test", "attempt": 1, "outcome": "ok"}])
 
     monkeypatch.setattr(service.brain, "generate", generate)
+    monkeypatch.setattr(service.brain, "generate_ex", generate_ex)
     return prompts
 
 

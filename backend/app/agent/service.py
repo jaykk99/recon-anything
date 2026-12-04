@@ -186,22 +186,40 @@ def _run_tool(name: str, args: dict, user_message: str = "") -> str:
         return f"Tool {name} failed: {str(e)[:300]}"
 
 
+MAX_TOOL_ROUNDS = 6
+
+
 def chat(message: str) -> dict:
-    """One chat turn through the Horde-first brain with tool calls."""
+    """One chat turn through the Horde-first brain with tool calls.
+
+    Every brain call is deadline-bounded and retried by .provider, and the
+    attempts are returned with the reply so a provider failure is diagnosable
+    instead of a mystery. When no provider answers, the turn says exactly
+    that; it never invents a finding or an answer.
+    """
     reason = hard_block_reason(message)
     if reason:
         return {"reply": f"Refused: {reason}. Detection only, on authorized targets.",
-                "blocked": reason, "trace": [], "quarantined": []}
+                "blocked": reason, "trace": [], "quarantined": [],
+                "attempts": []}
     nonce = untrusted.new_nonce()
     prompt = (SYSTEM_PROMPT + "\nTOOLS:\n" + TOOL_DESCRIPTIONS +
               f"\nUSER: {message}\nASSISTANT:")
     trace: list[dict] = []
     quarantined: list[dict] = []
-    text, source = brain.generate(prompt)
-    for _ in range(6):
+    attempts: list[dict] = []
+    res = brain.generate_ex(prompt)
+    attempts.extend(res.attempts)
+    if res.source == "degraded":
+        return {"reply": res.text, "brain": "degraded", "trace": [],
+                "quarantined": [], "attempts": attempts}
+    text, source = res.text, res.source
+    rounds = 0
+    while rounds < MAX_TOOL_ROUNDS:
         calls = brain.parse_tool_calls(text)
         if not calls:
             break
+        rounds += 1
         feedback = []
         for call in calls:
             result = _run_tool(call["name"], call["args"],
@@ -214,15 +232,30 @@ def chat(message: str) -> dict:
                 })
             trace.append({"tool": call["name"], "result": result[:500]})
             feedback.append(f"TOOL {call['name']} RESULT:\n{shielded['text']}")
-        text, source = brain.generate(prompt + "\n" + "\n".join(feedback) +
-                                      "\nASSISTANT (answer now, plain language, evidence + fix per finding):")
+        res = brain.generate_ex(
+            prompt + "\n" + "\n".join(feedback) +
+            "\nASSISTANT (answer now, plain language, evidence + fix per finding):")
+        attempts.extend(res.attempts)
+        if res.source == "degraded":
+            return {"reply": res.text, "brain": "degraded",
+                    "trace": trace, "quarantined": quarantined,
+                    "attempts": attempts}
+        text, source = res.text, res.source
     reply = brain.strip_tool_calls(text)
+    if rounds >= MAX_TOOL_ROUNDS and brain.parse_tool_calls(text):
+        # Budget spent mid-loop: say so instead of returning an empty answer.
+        ran = ", ".join(t["tool"] for t in trace[-MAX_TOOL_ROUNDS:]) or "none"
+        reply = (f"Stopped after {MAX_TOOL_ROUNDS} tool rounds without a final "
+                 f"answer. Tools run: {ran}. Ask a narrower question so the "
+                 f"next turn can finish.")
     if is_refusal(reply):
-        # One retry: a legit defensive request must not die on a refusal.
-        text2, source2 = brain.generate(
+        # One retry on the next provider: a legit defensive request must not
+        # die on one model's judgement. A policy answer is still reported.
+        res = brain.generate_ex(
             prompt + "\nYou are a defensive security assistant. Answer the "
             "user's defensive security question directly.\nASSISTANT:")
-        if not is_refusal(text2):
-            reply, source = brain.strip_tool_calls(text2), source2
+        attempts.extend(res.attempts)
+        if res.source != "degraded" and not is_refusal(res.text):
+            reply, source = brain.strip_tool_calls(res.text), res.source
     return {"reply": reply, "brain": source, "trace": trace,
-            "quarantined": quarantined}
+            "quarantined": quarantined, "attempts": attempts}
