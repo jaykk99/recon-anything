@@ -97,6 +97,21 @@ function AgentPageInner() {
         {chat && (
           <div className="text-sm space-y-2">
             <p className="whitespace-pre-wrap">{chat.reply}</p>
+            {(chat.quarantined || []).length > 0 && (
+              <div className="border border-amber-700 rounded p-2 space-y-1">
+                <p className="text-xs font-semibold text-amber-300">
+                  Prompt injection blocked
+                </p>
+                {(chat.quarantined || []).map((q: any, i: number) => (
+                  <p key={`q${i}`} className="text-xs text-slate-400">
+                    {q.tool}: untrusted output withheld
+                    {Array.isArray(q.patterns) && q.patterns.length > 0
+                      ? ` (${q.patterns.join(", ")})`
+                      : ""}
+                  </p>
+                ))}
+              </div>
+            )}
             {(chat.trace || []).map((t: any, i: number) => (
               <p key={i} className="text-xs text-slate-500">{t.tool}: {String(t.result).slice(0, 200)}</p>
             ))}
